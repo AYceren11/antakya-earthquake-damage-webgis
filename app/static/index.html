@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antakya Deprem Hasar Tespiti & Acil Müdahale Canlı Web GIS Portalı</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23dc2626'/><text x='16' y='22' font-size='18' text-anchor='middle' fill='white'>🛰</text></svg>" />
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', -apple-system, sans-serif; }
+    body { display: flex; height: 100vh; overflow: hidden; background: #0b1120; color: #e2e8f0; }
+
+    /* SIDEBAR */
+    #sidebar {
+      width: 410px; min-width: 390px; height: 100vh;
+      background: #0f172a; border-right: 1px solid rgba(148, 163, 184, 0.16);
+      display: flex; flex-direction: column; overflow-y: auto; z-index: 1000;
+      box-shadow: 4px 0 28px rgba(0,0,0,0.55);
+    }
+    .header {
+      padding: 18px 20px 14px;
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+    }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .badge {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 4px; color: #fff; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .badge.red { background: #dc2626; }
+    .badge.blue { background: #2563eb; }
+    .badge.live-ok { background: #059669; }
+    .badge.live-err { background: #b91c1c; }
+
+    .header h1 { font-size: 15.5px; font-weight: 800; color: #f8fafc; line-height: 1.35; }
+    .header .meta {
+      margin-top: 8px; padding: 7px 10px; border-radius: 6px; font-size: 11px;
+      background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(148, 163, 184, 0.14);
+      color: #94a3b8; display: flex; justify-content: space-between; align-items: center;
+    }
+    .header .meta b { color: #38bdf8; }
+
+    /* KPI GRID */
+    .kpi-grid {
+      padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .kpi {
+      background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(148, 163, 184, 0.1);
+      border-radius: 8px; padding: 10px 12px;
+    }
+    .kpi.red { border-left: 4px solid #ef4444; }
+    .kpi.orange { border-left: 4px solid #f97316; }
+    .kpi.green { border-left: 4px solid #10b981; }
+    .kpi.blue { border-left: 4px solid #38bdf8; }
+    .kpi.full { grid-column: span 2; border-left: 4px solid #e11d48; }
+    .kpi .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #94a3b8; letter-spacing: 0.5px; }
+    .kpi .val { font-size: 19px; font-weight: 800; color: #f8fafc; margin-top: 3px; }
+    .kpi .sub { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+
+    /* SECTIONS */
+    .sec { padding: 12px 18px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); }
+    .sec-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px;
+      color: #94a3b8; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
+    }
+
+    /* SEARCH */
+    .search-wrap { position: relative; }
+    .search-input {
+      width: 100%; background: #1e293b; border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 6px; color: #f8fafc; padding: 9px 12px; font-size: 12px; outline: none;
+    }
+    .search-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
+    .search-results {
+      margin-top: 6px; max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+    }
+    .search-item {
+      background: #1e293b; border: 1px solid rgba(148,163,184,0.14); border-radius: 6px;
+      padding: 7px 10px; cursor: pointer; font-size: 11.5px; transition: 0.15s;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .search-item:hover { background: #334155; border-color: #38bdf8; }
+
+    /* CQL FILTER BUTTONS */
+    .btn-stack { display: flex; flex-direction: column; gap: 6px; }
+    .btn-filter {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(148, 163, 184, 0.14);
+      color: #cbd5e1; padding: 8px 12px; border-radius: 6px; font-size: 11.5px; cursor: pointer; transition: 0.15s;
+    }
+    .btn-filter:hover { background: rgba(51, 65, 85, 0.9); }
+    .btn-filter.active { background: #2563eb; border-color: #60a5fa; color: #fff; font-weight: 600; }
+
+    /* SECTORS */
+    .sector-list { display: flex; flex-direction: column; gap: 6px; }
+    .sector-btn {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(147, 51, 234, 0.14); border: 1px solid rgba(168, 85, 247, 0.35);
+      color: #e9d5ff; padding: 8px 11px; border-radius: 6px; font-size: 11.5px; cursor: pointer; transition: 0.15s;
+    }
+    .sector-btn:hover { background: rgba(147, 51, 234, 0.3); }
+
+    /* RASTER COMPARE & SWIPE */
+    .compare-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+    .btn-cmp {
+      background: rgba(30, 41, 59, 0.7); border: 1px solid rgba(148, 163, 184, 0.18);
+      color: #cbd5e1; padding: 7px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      cursor: pointer; transition: 0.15s; text-align: center;
+    }
+    .btn-cmp:hover { background: rgba(51, 65, 85, 0.9); }
+    .btn-cmp.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .slider-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: #cbd5e1; }
+    .slider-row input[type=range] { flex: 1; accent-color: #38bdf8; }
+
+    /* FLOATING TOP-CENTER SATELLITE COMPARE TOOLBAR (always visible without scrolling!) */
+    #map-toolbar {
+      position: absolute; top: 12px; left: 56px; z-index: 870;
+      display: flex; align-items: center; gap: 5px; padding: 5px 7px;
+      background: rgba(15, 23, 42, 0.93); backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 9px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.55);
+    }
+    .tb-btn {
+      background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #cbd5e1; padding: 5px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+      cursor: pointer; transition: 0.15s; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .tb-btn:hover { background: rgba(51, 65, 85, 0.95); color: #fff; }
+    .tb-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .tb-btn.active-post { background: #dc2626; border-color: #f87171; color: #fff; }
+    .tb-sep { width: 1px; height: 20px; background: rgba(148,163,184,0.25); margin: 0 2px; }
+
+    /* SWIPE DIVIDER & ACTIVE SATELLITE BANNER */
+    #sat-banner {
+      display: none; position: absolute; top: 56px; left: 56px; z-index: 860;
+      padding: 5px 12px; border-radius: 7px; font-size: 11px; font-weight: 700;
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(148,163,184,0.3);
+      color: #f8fafc; box-shadow: 0 6px 18px rgba(0,0,0,0.5); pointer-events: none;
+    }
+    #swipe-ui {
+      display: none; position: absolute; inset: 0; pointer-events: none; z-index: 850;
+    }
+    #swipe-line {
+      position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; background: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.9); pointer-events: auto; cursor: ew-resize;
+    }
+    #swipe-handle {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 40px; height: 40px; border-radius: 50%; background: #0f172a;
+      border: 2.5px solid #38bdf8; color: #38bdf8; display: flex; align-items: center;
+      justify-content: center; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.65);
+    }
+    .swipe-tag {
+      position: absolute; top: 56px; padding: 5px 11px; border-radius: 6px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.4px;
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(148,163,184,0.3); color: #f8fafc;
+    }
+    #swipe-tag-left { left: 56px; border-left: 4px solid #38bdf8; }
+    #swipe-tag-right { right: 64px; border-right: 4px solid #ef4444; }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 6px; font-size: 11px; color: #cbd5e1; cursor: pointer;
+    }
+
+    /* OGC LINKS */
+    .ogc-links { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ogc-link {
+      font-size: 10.5px; color: #38bdf8; background: rgba(2, 132, 199, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3); padding: 4px 8px; border-radius: 5px;
+      text-decoration: none; font-weight: 600;
+    }
+    .ogc-link:hover { background: rgba(2, 132, 199, 0.3); }
+
+    /* LEGEND */
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #cbd5e1; margin-bottom: 6px; }
+    .swatch { width: 13px; height: 13px; border-radius: 3px; flex-shrink: 0; }
+
+    /* MAP */
+    #map-wrap { flex: 1; position: relative; height: 100vh; }
+    #map { width: 100%; height: 100%; background: #090d16; }
+    /* Razor-sharp dark OSM tiles up to zoom 19 (never blurs past zoom 16 like Esri Dark Gray!) */
+    .osm-dark-tiles { filter: invert(96%) hue-rotate(180deg) brightness(88%) contrast(94%) saturate(70%); }
+
+    .map-hint {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 900; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e2e8f0; padding: 6px 14px; border-radius: 999px; font-size: 11.5px; pointer-events: none;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+    }
+
+    /* POPUP */
+    .leaflet-popup-content-wrapper {
+      background: rgba(15, 23, 42, 0.96) !important; color: #f1f5f9 !important;
+      border: 1px solid rgba(148, 163, 184, 0.25) !important; border-radius: 10px !important;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.65) !important;
+    }
+    .leaflet-popup-tip { background: rgba(15, 23, 42, 0.96) !important; }
+    .pop-card { font-size: 12px; min-width: 245px; }
+    .pop-title { font-size: 13.5px; font-weight: 700; color: #38bdf8; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 5px; margin-bottom: 7px; }
+    .pop-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 10.5px; color: #fff; margin-bottom: 7px; }
+    .pop-row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; font-size: 11.5px; }
+    .pop-row span:first-child { color: #94a3b8; }
+    .pop-row span:last-child { font-weight: 600; color: #f8fafc; text-align: right; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="header">
+      <div class="badge-row">
+        <span class="badge red"><i class="fa-solid fa-satellite"></i> SENTINEL-2 L2A</span>
+        <span class="badge blue"><i class="fa-solid fa-database"></i> POSTGIS + GEOSERVER</span>
+        <span id="status-pg" class="badge live-ok"><i class="fa-solid fa-circle-check"></i> PostGIS</span>
+        <span id="status-gs" class="badge live-ok"><i class="fa-solid fa-layer-group"></i> OGC WMS/WFS</span>
+      </div>
+      <h1>Hatay / Antakya Deprem Hasar Tespiti ve Acil Müdahale Canlı Web GIS Portalı</h1>
+      <div class="meta">
+        <span>BLM4559 Uzaktan Algılama</span>
+        <b>Ayşe Ceren Şenel (23290973)</b>
+      </div>
+    </div>
+
+    <!-- CANLI POSTGIS KPI KARTLARI -->
+    <div class="kpi-grid">
+      <div class="kpi red">
+        <div class="lbl">Yıkık / Ağır Hasar</div>
+        <div class="val" id="kpi-yikik" style="color:#ef4444;">—</div>
+        <div class="sub" id="kpi-yikik-pct">PostGIS canlı sorgu</div>
+      </div>
+      <div class="kpi orange">
+        <div class="lbl">Kısmi Hasarlı</div>
+        <div class="val" id="kpi-kismi" style="color:#f97316;">—</div>
+        <div class="sub" id="kpi-kismi-pct">Zonal istatistik</div>
+      </div>
+      <div class="kpi green">
+        <div class="lbl">Hasarsız / Az</div>
+        <div class="val" id="kpi-hasarsiz" style="color:#10b981;">—</div>
+        <div class="sub" id="kpi-hasarsiz-pct">Güvenli yapı</div>
+      </div>
+      <div class="kpi blue">
+        <div class="lbl">Ort. Tahliye Mesafe</div>
+        <div class="val" id="kpi-mesafe" style="color:#38bdf8;">—</div>
+        <div class="sub">PostGIS K-NN (&lt;-&gt;)</div>
+      </div>
+      <div class="kpi full">
+        <div class="lbl"><i class="fa-solid fa-road-barrier"></i> Molozla Kapanan Yol Ağı (12m ST_Buffer &times; ST_Intersects)</div>
+        <div class="val" id="kpi-yollar" style="color:#f43f5e;">—</div>
+        <div class="sub" id="kpi-yollar-sub">Canlı PostGIS mekânsal analizi</div>
+      </div>
+    </div>
+
+    <!-- CANLI POSTGIS ARAMA -->
+    <div class="sec">
+      <div class="sec-title"><i class="fa-solid fa-magnifying-glass"></i> Canlı PostGIS Bina / Sokak Arama</div>
+      <div class="search-wrap">
+        <input id="search-input" class="search-input" type="text" placeholder="Bina OSM ID, yapı veya cadde adı (ör. Atatürk, Kurtuluş)..." />
+        <div id="search-results" class="search-results"></div>
+      </div>
+    </div>
+
+    <!-- GEOSERVER WMS CQL_FILTER -->
+    <div class="sec">
+      <div class="sec-title"><i class="fa-solid fa-filter"></i> GeoServer WMS Dinamik CQL Filtresi</div>
+      <div class="btn-stack">
+        <button class="btn-filter active" data-filter="ALL">
+          <span><i class="fa-solid fa-layer-group"></i> Tüm Binalar (WMS)</span>
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+        <button class="btn-filter" data-filter="Ağır Hasarlı / Yıkık">
+          <span><i class="fa-solid fa-triangle-exclamation" style="color:#ef4444;"></i> Sadece Yıkık / Ağır Hasarlı</span>
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+        <button class="btn-filter" data-filter="Kısmi Hasarlı">
+          <span><i class="fa-solid fa-house-crack" style="color:#f97316;"></i> Sadece Kısmi Hasarlı</span>
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+        <button class="btn-filter" data-filter="Hasarsız / Az Hasarlı">
+          <span><i class="fa-solid fa-shield-halved" style="color:#10b981;"></i> Sadece Hasarsız Yapılar</span>
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- SENTINEL-2 WMS RASTER KARSILASTIRMA -->
+    <div class="sec">
+      <div class="sec-title"><i class="fa-solid fa-sliders"></i> Sentinel-2 WMS Öncesi / Sonrası Karşılaştırma</div>
+      <div class="compare-btns">
+        <button class="btn-cmp active" data-cmp="OFF"><i class="fa-solid fa-eye-slash"></i> Uydu Kapalı</button>
+        <button class="btn-cmp" data-cmp="SWIPE"><i class="fa-solid fa-left-right"></i> Perde (Swipe)</button>
+        <button class="btn-cmp" data-cmp="PRE"><i class="fa-regular fa-calendar"></i> Öncesi (25 Oca)</button>
+        <button class="btn-cmp" data-cmp="POST"><i class="fa-solid fa-calendar-check"></i> Sonrası (9 Şub)</button>
+      </div>
+      <label class="toggle-row">
+        <span>Vektör Katmanları (Bina/Yol) Üstte Göster</span>
+        <input id="toggle-vectors" type="checkbox" checked style="accent-color:#38bdf8;" />
+      </label>
+      <div class="slider-row">
+        <span>ΔAlbedo Raster Opaklık</span>
+        <input id="albedo-opacity" type="range" min="0" max="1" step="0.05" value="0" />
+        <span id="albedo-opacity-val">%0</span>
+      </div>
+    </div>
+
+    <!-- DBSCAN SEKTOR ODAKLAMA -->
+    <div class="sec">
+      <div class="sec-title"><i class="fa-solid fa-bullseye"></i> Öncelikli Arama-Kurtarma Sektörleri (DBSCAN)</div>
+      <div id="sector-list" class="sector-list"></div>
+    </div>
+
+    <!-- OGC WMS / WFS SERVIS BAGLANTILARI -->
+    <div class="sec">
+      <div class="sec-title"><i class="fa-solid fa-globe"></i> Canlı OGC WMS / WFS Servis Uçları (GeoServer)</div>
+      <div class="ogc-links">
+        <a class="ogc-link" target="_blank" href="http://localhost:8080/geoserver/antakya_gis/wms?service=WMS&version=1.3.0&request=GetCapabilities">WMS Capabilities</a>
+        <a class="ogc-link" target="_blank" href="http://localhost:8080/geoserver/antakya_gis/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=antakya_gis:v_gs_operasyonel_sektorler&outputFormat=application/json">WFS Sektörler (JSON)</a>
+        <a class="ogc-link" target="_blank" href="http://localhost:8080/geoserver/antakya_gis/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=antakya_gis:v_gs_acil_tesisler&outputFormat=application/json">WFS Tesisler (JSON)</a>
+        <a class="ogc-link" target="_blank" href="http://localhost:8080/geoserver/web/">GeoServer Paneli</a>
+      </div>
+    </div>
+
+    <!-- LEJANT -->
+    <div class="sec" style="border-bottom:none;">
+      <div class="sec-title"><i class="fa-solid fa-palette"></i> SLD Katman Açıklamaları</div>
+      <div class="legend-item"><span class="swatch" style="background:#E53E3E;"></span> Ağır Hasarlı / Yıkık Bina (Yüksek ΔAlbedo &amp; ΔSWIR)</div>
+      <div class="legend-item"><span class="swatch" style="background:#DD6B20;"></span> Kısmi Hasarlı Bina</div>
+      <div class="legend-item"><span class="swatch" style="background:#38A169;"></span> Hasarsız / Az Hasarlı Bina</div>
+      <div class="legend-item"><span class="swatch" style="background:rgba(239,68,68,0.35);border:1px solid #ef4444;"></span> 12m Moloz Etki Tamponu (ST_Buffer)</div>
+      <div class="legend-item"><span class="swatch" style="background:#E53E3E;height:3px;"></span> Molozla Kapalı Yol (ST_Intersects)</div>
+      <div class="legend-item"><span class="swatch" style="background:#A855F7;"></span> DBSCAN Arama-Kurtarma Sektörü</div>
+      <div class="legend-item"><span class="swatch" style="background:#2563EB;border-radius:50%;"></span> Acil Sağlık / İtfaiye Tesisi (K-NN Sevk)</div>
+    </div>
+  </aside>
+
+  <main id="map-wrap">
+    <div id="map"></div>
+    <div id="map-toolbar">
+      <button class="tb-btn active" data-cmp="OFF"><i class="fa-solid fa-map"></i> Altlık</button>
+      <button class="tb-btn" data-cmp="PRE"><i class="fa-regular fa-calendar"></i> Öncesi</button>
+      <button class="tb-btn" data-cmp="POST"><i class="fa-solid fa-calendar-check"></i> Sonrası</button>
+      <button class="tb-btn" data-cmp="SWIPE"><i class="fa-solid fa-left-right"></i> Perde (Swipe)</button>
+      <span class="tb-sep"></span>
+      <button id="tb-source" class="tb-btn active" title="Uydu kaynağı: 0.3m VHR (Net) / Sentinel-2 RGB / Sentinel-2 SWIR"><i class="fa-solid fa-satellite"></i> 0.3m VHR</button>
+      <button id="tb-vectors" class="tb-btn active" title="Bina ve yol katmanlarını aç/kapat"><i class="fa-solid fa-layer-group"></i> Vektörler</button>
+    </div>
+    <div id="sat-banner"></div>
+    <div id="swipe-ui">
+      <div id="swipe-tag-left" class="swipe-tag"><i class="fa-solid fa-arrow-left"></i> ÖNCESİ: 25 Ocak 2023 (Sentinel-2 L2A)</div>
+      <div id="swipe-tag-right" class="swipe-tag">SONRASI: 9 Şubat 2023 (Sentinel-2 L2A) <i class="fa-solid fa-arrow-right"></i></div>
+      <div id="swipe-line"><div id="swipe-handle"><i class="fa-solid fa-arrows-left-right"></i></div></div>
+    </div>
+    <div class="map-hint"><i class="fa-solid fa-hand-pointer"></i> Herhangi bir binaya veya yola tıklayın → Canlı PostGIS hasar raporu ve en yakın acil tesis rotası</div>
+  </main>
+
+  <script>
+    const GS_WMS = 'http://localhost:8080/geoserver/antakya_gis/wms';
+    const GS_WFS = 'http://localhost:8080/geoserver/antakya_gis/ows';
+
+    const map = L.map('map', { center: [36.2045, 36.1655], zoom: 15, maxZoom: 20 });
+
+    // Base maps (100% ucretsiz, API key yok, zoom 19'a kadar tam net!)
+    const darkBase = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap (Karanlık Tema)', maxZoom: 19, maxNativeZoom: 19, className: 'osm-dark-tiles'
+    }).addTo(map);
+    const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Esri World Imagery (0.3m VHR)', maxZoom: 19, maxNativeZoom: 18
+    });
+    const osmBase = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap', maxZoom: 19, maxNativeZoom: 19
+    });
+
+    // Genisletilmis Antakya AOI sinirlari (Cebrail, Emek, Esenlik, Armutlu, Akevler, Antakya Merkez)
+    const ANTAKYA_BOUNDS = L.latLngBounds([36.184, 36.134], [36.226, 36.186]);
+
+    // Haritada calisma alani sinirini gosteren ince kesikli cerceve
+    L.rectangle([[36.188, 36.138], [36.222, 36.182]], {
+      color: '#38bdf8', weight: 1.5, dashArray: '8, 6', fill: false, opacity: 0.65, interactive: false
+    }).addTo(map);
+
+    // Helper for GeoServer WMS layers (tileSize: 512 + clean zoom refresh -> zero blurry stuck tiles!)
+    function gsWms(layerName, opts = {}) {
+      return L.tileLayer.wms(GS_WMS, Object.assign({
+        layers: `antakya_gis:${layerName}`,
+        format: 'image/png',
+        transparent: true,
+        version: '1.1.1',
+        tileSize: 512,
+        bounds: ANTAKYA_BOUNDS,
+        updateWhenZooming: false,
+        updateWhenIdle: true,
+        keepBuffer: 1,
+        maxZoom: 20
+      }, opts));
+    }
+
+    // Proper Pane Z-Index Hierarchy:
+    // tilePane (200) < panePreTci (220) < panePostTci (230) < paneAlbedo (240) < paneVectors (320) < overlayPane (400)
+    map.createPane('panePreTci');
+    map.getPane('panePreTci').style.zIndex = 220;
+    map.createPane('panePostTci');
+    map.getPane('panePostTci').style.zIndex = 230;
+    map.createPane('paneAlbedo');
+    map.getPane('paneAlbedo').style.zIndex = 240;
+    map.createPane('paneVectors');
+    map.getPane('paneVectors').style.zIndex = 320;
+    map.getPane('paneVectors').style.pointerEvents = 'none';
+
+    // 1A. Ultra-Sharp 0.3m VHR Pre & Post Earthquake Imagery (Esri World Imagery Wayback — seamless, zero borders!)
+    const vhrPre = L.tileLayer(
+      'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/11475/{z}/{y}/{x}',
+      { attribution: 'Esri Wayback 0.3m (Deprem Öncesi — Oca 2023)', maxZoom: 19, maxNativeZoom: 18, pane: 'panePreTci' }
+    );
+    const vhrPost = L.tileLayer(
+      'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/37965/{z}/{y}/{x}',
+      { attribution: 'Esri Wayback 0.3m (Deprem Sonrası — Yıkım Doğrulama)', maxZoom: 19, maxNativeZoom: 18, pane: 'panePostTci' }
+    );
+
+    // 1B. Sentinel-2 GeoTIFF RGBA Raster WMS Layers (GeoServer — 10m/20m spektral analiz)
+    const wmsPreTci = gsWms('sentinel2_pre_tci', { opacity: 1.0, pane: 'panePreTci' });
+    const wmsPostTci = gsWms('sentinel2_post_tci', { opacity: 1.0, pane: 'panePostTci' });
+    const wmsDeltaAlbedo = gsWms('delta_albedo', { opacity: 0.85, pane: 'paneAlbedo' });
+
+    // 2. PostGIS Vector WMS Layers (GeoServer + SLD — ALWAYS ABOVE Sentinel-2 rasters!)
+    // 12m Moloz tamponu sag ust katman menusunden istendigi an acilabilir (varsayilan kapali -> binalar net gorunur!)
+    const wmsDebris = gsWms('v_gs_moloz_tampon', { pane: 'paneVectors', zIndex: 10 });
+    const wmsRoads = gsWms('v_gs_yollar', { pane: 'paneVectors', zIndex: 20 }).addTo(map);
+    const wmsBuildings = gsWms('v_gs_binalar', { pane: 'paneVectors', zIndex: 30 }).addTo(map);
+    const wmsSectors = gsWms('v_gs_operasyonel_sektorler', { pane: 'paneVectors', zIndex: 40 }).addTo(map);
+    const wmsFacilities = gsWms('v_gs_acil_tesisler', { pane: 'paneVectors', zIndex: 50 }).addTo(map);
+
+    // 3. Interactive Highlight & Evacuation Vector Overlay
+    const highlightGroup = L.layerGroup().addTo(map);
+
+    // 4. WFS Emergency POIs interactive tooltips (fetched directly from GeoServer WFS!)
+    const wfsPoiLayer = L.layerGroup().addTo(map);
+    fetch(`${GS_WFS}?service=WFS&version=1.0.0&request=GetFeature&typeName=antakya_gis:v_gs_acil_tesisler&outputFormat=application/json`)
+      .then(r => r.json())
+      .then(fc => {
+        L.geoJSON(fc, {
+          pointToLayer: (feat, latlng) => L.circleMarker(latlng, {
+            radius: 7, fillColor: '#2563eb', color: '#ffffff', weight: 2, fillOpacity: 0.92
+          }),
+          onEachFeature: (feat, layer) => {
+            const p = feat.properties;
+            layer.bindPopup(`
+              <div class="pop-card">
+                <div class="pop-title"><i class="fa-solid fa-hospital"></i> ${p.tesis_adi}</div>
+                <div class="pop-row"><span>Tesis Türü:</span><span>${p.tesis_turu}</span></div>
+                <div class="pop-row"><span>Operatör:</span><span>${p.operator || 'Kamu'}</span></div>
+                <div class="pop-row"><span>Kaynak:</span><span style="color:#38bdf8;">GeoServer OGC WFS</span></div>
+              </div>
+            `);
+          }
+        }).addTo(wfsPoiLayer);
+      })
+      .catch(err => console.warn('WFS POIs yuklenemedi:', err));
+
+    // Layer Control
+    L.control.layers(
+      {
+        'Karanlık Harita (OSM Dark — Net)': darkBase,
+        'Esri Uydu Görüntüsü (0.3m)': esriSat,
+        'OpenStreetMap Standart': osmBase
+      },
+      {
+        '0.3m Deprem Öncesi Uydu (Wayback)': vhrPre,
+        '0.3m Deprem Sonrası Uydu (Wayback)': vhrPost,
+        'Sentinel-2 Öncesi TCI (10m, WMS)': wmsPreTci,
+        'Sentinel-2 Sonrası TCI (10m, WMS)': wmsPostTci,
+        'Sentinel-2 ΔAlbedo Raster (WMS)': wmsDeltaAlbedo,
+        'Bina Hasar Sınıfları (GeoServer WMS)': wmsBuildings,
+        '12m Moloz Tamponları (GeoServer WMS)': wmsDebris,
+        'Yol Ulaşılabilirlik (GeoServer WMS)': wmsRoads,
+        'DBSCAN Sektörler (GeoServer WMS)': wmsSectors,
+        'Acil Tesisler (WMS + WFS)': wmsFacilities
+      },
+      { collapsed: true, position: 'topright' }
+    ).addTo(map);
+
+    // Health + KPI Stats from Live PostGIS
+    async function loadSystemStatusAndStats() {
+      try {
+        const h = await fetch('/api/health').then(r => r.json());
+        const pgEl = document.getElementById('status-pg');
+        const gsEl = document.getElementById('status-gs');
+        pgEl.className = 'badge ' + (h.postgis.ok ? 'live-ok' : 'live-err');
+        pgEl.innerHTML = h.postgis.ok ? `<i class="fa-solid fa-circle-check"></i> PostGIS ${h.postgis.version}` : '<i class="fa-solid fa-xmark"></i> PostGIS Yok';
+        gsEl.className = 'badge ' + (h.geoserver.ok ? 'live-ok' : 'live-err');
+        gsEl.innerHTML = h.geoserver.ok ? '<i class="fa-solid fa-layer-group"></i> GeoServer WMS/WFS' : '<i class="fa-solid fa-xmark"></i> GeoServer Yok';
+      } catch (e) {}
+
+      try {
+        const data = await fetch('/api/stats').then(r => r.json());
+        const b = data.buildings;
+        const r = data.roads;
+        document.getElementById('kpi-yikik').textContent = b.yikik_bina.toLocaleString('tr-TR');
+        document.getElementById('kpi-yikik-pct').textContent = `%${(b.yikik_bina / b.toplam_bina * 100).toFixed(1)} (${b.toplam_bina.toLocaleString('tr-TR')} bina içinde)`;
+        document.getElementById('kpi-kismi').textContent = b.kismi_bina.toLocaleString('tr-TR');
+        document.getElementById('kpi-kismi-pct').textContent = `%${(b.kismi_bina / b.toplam_bina * 100).toFixed(1)} orta riskli`;
+        document.getElementById('kpi-hasarsiz').textContent = b.hasarsiz_bina.toLocaleString('tr-TR');
+        document.getElementById('kpi-hasarsiz-pct').textContent = `%${(b.hasarsiz_bina / b.toplam_bina * 100).toFixed(1)} güvenli barınak`;
+        document.getElementById('kpi-mesafe').textContent = `${b.ort_tahliye_m} m`;
+        document.getElementById('kpi-yollar').textContent = `${r.kapali_yol} / ${r.toplam_yol} Segment (${r.kapali_km} km)`;
+        document.getElementById('kpi-yollar-sub').textContent = `Yolların %${(r.kapali_yol / r.toplam_yol * 100).toFixed(1)}'i 12m moloz tamponuyla kesişiyor`;
+
+        const secList = document.getElementById('sector-list');
+        secList.innerHTML = '';
+        data.sectors.forEach(s => {
+          const btn = document.createElement('button');
+          btn.className = 'sector-btn';
+          btn.innerHTML = `<span><i class="fa-solid fa-location-crosshairs"></i> <b>${s.sektor_adi}</b></span><span>${s.enkaz_bina_sayisi} Yıkık Bina</span>`;
+          btn.onclick = () => map.flyTo([s.lat, s.lon], 16, { duration: 0.8 });
+          secList.appendChild(btn);
+        });
+      } catch (e) { console.error(e); }
+    }
+
+    loadSystemStatusAndStats();
+
+    // Dynamic GeoServer WMS CQL_FILTER
+    document.querySelectorAll('.btn-filter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.btn-filter').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const val = btn.dataset.filter;
+        if (val === 'ALL') {
+          delete wmsBuildings.wmsParams.CQL_FILTER;
+          wmsBuildings.setParams({ _ts: Date.now() }, false);
+        } else {
+          wmsBuildings.setParams({ CQL_FILTER: `hasar_sinifi='${val}'`, _ts: Date.now() }, false);
+        }
+      });
+    });
+
+    // Pre / Post / Swipe Compare Controller supporting 3 sources:
+    // 'VHR' (0.3m sharp Wayback Pre/Post), 'S2_RGB' (Sentinel-2 GeoServer WMS), 'S2_SWIR' (Sentinel-2 SWIR Moloz)
+    let swipeMode = false;
+    let currentCompareMode = 'OFF';
+    let satSource = 'VHR';
+    let swipeRatio = 0.5;
+    let syncingCompare = false;
+    const swipeUI = document.getElementById('swipe-ui');
+    const swipeLine = document.getElementById('swipe-line');
+    const satBanner = document.getElementById('sat-banner');
+    const tbSource = document.getElementById('tb-source');
+
+    const SOURCE_META = {
+      VHR:     { btn: '<i class="fa-solid fa-satellite"></i> 0.3m VHR', preTag: 'ÖNCESİ: Deprem Öncesi (0.3m VHR)', postTag: 'SONRASI: Deprem Sonrası (0.3m VHR)' },
+      S2_RGB:  { btn: '<i class="fa-solid fa-earth-europe"></i> S2 RGB', preTag: 'ÖNCESİ: 25 Oca 2023 (Sentinel-2 RGB)', postTag: 'SONRASI: 9 Şub 2023 (Sentinel-2 RGB)' },
+      S2_SWIR: { btn: '<i class="fa-solid fa-fire"></i> S2 SWIR', preTag: 'ÖNCESİ: 25 Oca 2023 (Sentinel-2 SWIR)', postTag: 'SONRASI: 9 Şub 2023 (Sentinel-2 SWIR)' }
+    };
+
+    function getActiveLayers() {
+      if (satSource === 'VHR') return { pre: vhrPre, post: vhrPost };
+      return { pre: wmsPreTci, post: wmsPostTci };
+    }
+
+    function clearAllSatLayers() {
+      [vhrPre, vhrPost, wmsPreTci, wmsPostTci].forEach(l => {
+        if (map.hasLayer(l)) map.removeLayer(l);
+        if (l.getContainer && l.getContainer()) l.getContainer().style.clip = '';
+      });
+    }
+
+    function updateSwipeClip() {
+      const { post } = getActiveLayers();
+      const container = post.getContainer();
+      if (!container) return;
+      if (!swipeMode) {
+        container.style.clip = '';
+        return;
+      }
+      const size = map.getSize();
+      const nw = map.containerPointToLayerPoint([0, 0]);
+      const se = map.containerPointToLayerPoint(size);
+      const clipX = Math.round(nw.x + size.x * swipeRatio);
+      container.style.clip = `rect(${Math.round(nw.y)}px, ${Math.round(se.x)}px, ${Math.round(se.y)}px, ${clipX}px)`;
+      swipeLine.style.left = `${swipeRatio * 100}%`;
+    }
+
+    map.on('move zoom zoomend resize', updateSwipeClip);
+    vhrPost.on('load', updateSwipeClip);
+    wmsPostTci.on('load', updateSwipeClip);
+
+    tbSource.addEventListener('click', () => {
+      const order = ['VHR', 'S2_RGB', 'S2_SWIR'];
+      satSource = order[(order.indexOf(satSource) + 1) % order.length];
+      tbSource.innerHTML = SOURCE_META[satSource].btn;
+      setCompareMode(currentCompareMode === 'OFF' ? 'SWIPE' : currentCompareMode);
+    });
+
+    let draggingSwipe = false;
+    function startSwipeDrag(e) { draggingSwipe = true; e.stopPropagation(); e.preventDefault(); map.dragging.disable(); }
+    function endSwipeDrag() { if (draggingSwipe) { draggingSwipe = false; map.dragging.enable(); } }
+    function moveSwipeDrag(clientX) {
+      if (!draggingSwipe) return;
+      const rect = document.getElementById('map-wrap').getBoundingClientRect();
+      swipeRatio = Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width));
+      updateSwipeClip();
+    }
+    swipeLine.addEventListener('mousedown', startSwipeDrag);
+    swipeLine.addEventListener('touchstart', startSwipeDrag, { passive: false });
+    window.addEventListener('mouseup', endSwipeDrag);
+    window.addEventListener('touchend', endSwipeDrag);
+    window.addEventListener('mousemove', e => moveSwipeDrag(e.clientX));
+    window.addEventListener('touchmove', e => { if (draggingSwipe && e.touches[0]) moveSwipeDrag(e.touches[0].clientX); }, { passive: false });
+
+    const vectorToggle = document.getElementById('toggle-vectors');
+    const tbVectors = document.getElementById('tb-vectors');
+    function setVectorsVisible(visible) {
+      vectorToggle.checked = visible;
+      tbVectors.classList.toggle('active', visible);
+      map.getPane('paneVectors').style.display = visible ? '' : 'none';
+      if (visible) {
+        if (!map.hasLayer(wfsPoiLayer)) wfsPoiLayer.addTo(map);
+      } else {
+        if (map.hasLayer(wfsPoiLayer)) map.removeLayer(wfsPoiLayer);
+      }
+    }
+    vectorToggle.addEventListener('change', e => setVectorsVisible(e.target.checked));
+    tbVectors.addEventListener('click', () => setVectorsVisible(!vectorToggle.checked));
+
+    function setCompareMode(mode) {
+      syncingCompare = true;
+      currentCompareMode = mode;
+      document.querySelectorAll('[data-cmp]').forEach(b => {
+        b.classList.remove('active', 'active-post');
+        if (b.dataset.cmp === mode) {
+          b.classList.add(mode === 'POST' ? 'active-post' : 'active');
+        }
+      });
+      swipeMode = (mode === 'SWIPE');
+      swipeUI.style.display = swipeMode ? 'block' : 'none';
+
+      clearAllSatLayers();
+
+      if (satSource === 'S2_RGB') {
+        wmsPreTci.setParams({ layers: 'antakya_gis:sentinel2_pre_tci', _s: 'rgb' });
+        wmsPostTci.setParams({ layers: 'antakya_gis:sentinel2_post_tci', _s: 'rgb' });
+      } else if (satSource === 'S2_SWIR') {
+        wmsPreTci.setParams({ layers: 'antakya_gis:sentinel2_pre_swir', _s: 'swir' });
+        wmsPostTci.setParams({ layers: 'antakya_gis:sentinel2_post_swir', _s: 'swir' });
+      }
+
+      const meta = SOURCE_META[satSource];
+      tbSource.innerHTML = meta.btn;
+      document.getElementById('swipe-tag-left').innerHTML = `<i class="fa-solid fa-arrow-left"></i> ${meta.preTag}`;
+      document.getElementById('swipe-tag-right').innerHTML = `${meta.postTag} <i class="fa-solid fa-arrow-right"></i>`;
+
+      if (mode === 'OFF') {
+        satBanner.style.display = 'none';
+        setVectorsVisible(true);
+      } else {
+        setVectorsVisible(false);
+        const { pre, post } = getActiveLayers();
+        if (mode === 'PRE') {
+          pre.setOpacity(1.0).addTo(map);
+          satBanner.style.display = 'block';
+          satBanner.style.borderLeft = '4px solid #38bdf8';
+          satBanner.innerHTML = `<i class="fa-solid fa-satellite"></i> ${meta.preTag}`;
+        } else if (mode === 'POST') {
+          post.setOpacity(1.0).addTo(map);
+          satBanner.style.display = 'block';
+          satBanner.style.borderLeft = '4px solid #ef4444';
+          satBanner.innerHTML = `<i class="fa-solid fa-satellite"></i> ${meta.postTag}`;
+        } else if (mode === 'SWIPE') {
+          satBanner.style.display = 'none';
+          pre.setOpacity(1.0).addTo(map);
+          post.setOpacity(1.0).addTo(map);
+          swipeRatio = 0.5;
+          setTimeout(updateSwipeClip, 60);
+        }
+      }
+      syncingCompare = false;
+    }
+
+    // Defer Layer Control sync cleanly outside Leaflet's _onInputClick loop
+    map.on('overlayadd', e => {
+      if (syncingCompare) return;
+      if (e.layer === vhrPre) setTimeout(() => { satSource = 'VHR'; setCompareMode('PRE'); }, 0);
+      else if (e.layer === vhrPost) setTimeout(() => { satSource = 'VHR'; setCompareMode('POST'); }, 0);
+      else if (e.layer === wmsPreTci && !swipeMode) setTimeout(() => { satSource = 'S2_RGB'; setCompareMode('PRE'); }, 0);
+      else if (e.layer === wmsPostTci && !swipeMode) setTimeout(() => { satSource = 'S2_RGB'; setCompareMode('POST'); }, 0);
+    });
+    map.on('overlayremove', e => {
+      if (syncingCompare) return;
+      if ([vhrPre, vhrPost, wmsPreTci, wmsPostTci].includes(e.layer)) {
+        setTimeout(() => {
+          if (!map.hasLayer(vhrPre) && !map.hasLayer(vhrPost) && !map.hasLayer(wmsPreTci) && !map.hasLayer(wmsPostTci)) {
+            setCompareMode('OFF');
+          }
+        }, 0);
+      }
+    });
+
+    document.querySelectorAll('[data-cmp]').forEach(btn => {
+      btn.addEventListener('click', () => setCompareMode(btn.dataset.cmp));
+    });
+
+    const initMode = new URLSearchParams(window.location.search).get('mode');
+    if (initMode && ['PRE', 'POST', 'SWIPE'].includes(initMode.toUpperCase())) {
+      setCompareMode(initMode.toUpperCase());
+    }
+
+    // Delta Albedo Raster Opacity Slider (adds/removes cleanly!)
+    document.getElementById('albedo-opacity').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      document.getElementById('albedo-opacity-val').textContent = `%${Math.round(v * 100)}`;
+      if (v > 0) {
+        if (!map.hasLayer(wmsDeltaAlbedo)) wmsDeltaAlbedo.addTo(map);
+        wmsDeltaAlbedo.setOpacity(v);
+      } else {
+        if (map.hasLayer(wmsDeltaAlbedo)) map.removeLayer(wmsDeltaAlbedo);
+      }
+    });
+
+    // Click to Identify via Live PostGIS + Draw K-NN Evacuation Line
+    function gradeColor(grade) {
+      if (grade === 'Ağır Hasarlı / Yıkık') return '#ef4444';
+      if (grade === 'Kısmi Hasarlı') return '#f97316';
+      return '#10b981';
+    }
+
+    map.on('click', async e => {
+      highlightGroup.clearLayers();
+      try {
+        const res = await fetch(`/api/identify?lat=${e.latlng.lat}&lon=${e.latlng.lng}`).then(r => r.json());
+        if (res.type === 'building') {
+          const f = res.feature;
+          // Highlight building polygon
+          L.geoJSON(f.geometry, {
+            style: { color: '#facc15', weight: 3, fillColor: gradeColor(f.hasar_sinifi), fillOpacity: 0.7 }
+          }).addTo(highlightGroup);
+
+          // Draw live K-NN evacuation vector line to nearest emergency hub
+          L.polyline([[f.bina_lat, f.bina_lon], [f.tesis_lat, f.tesis_lon]], {
+            color: '#38bdf8', weight: 3, dashArray: '7, 7', opacity: 0.95
+          }).addTo(highlightGroup);
+
+          L.circleMarker([f.tesis_lat, f.tesis_lon], {
+            radius: 10, color: '#38bdf8', weight: 3, fillColor: '#0284c7', fillOpacity: 0.5
+          }).addTo(highlightGroup);
+
+          L.popup()
+            .setLatLng(e.latlng)
+            .setContent(`
+              <div class="pop-card">
+                <div class="pop-title">${f.bina_adi} (OSM: ${f.osm_id})</div>
+                <div class="pop-badge" style="background:${gradeColor(f.hasar_sinifi)};">${f.hasar_sinifi}</div>
+                <div class="pop-row"><span>Hasar Olasılığı:</span><span>%${f.hasar_olasiligi}</span></div>
+                <div class="pop-row"><span>Δ Albedo (Parlaklık):</span><span>${f.delta_albedo >= 0 ? '+' : ''}${f.delta_albedo}</span></div>
+                <div class="pop-row"><span>Δ SWIR (Beton Tozu):</span><span>${f.delta_swir >= 0 ? '+' : ''}${f.delta_swir}</span></div>
+                <div style="border-top:1px solid rgba(255,255,255,0.12);margin:6px 0;"></div>
+                <div class="pop-row"><span>En Yakın Acil Tesis:</span><span>${f.en_yakin_tesis}</span></div>
+                <div class="pop-row"><span>Tahliye Mesafesi (K-NN):</span><span style="color:#38bdf8;">${f.tahliye_mesafe_m} m</span></div>
+              </div>
+            `)
+            .openOn(map);
+        } else if (res.type === 'road') {
+          const f = res.feature;
+          L.geoJSON(f.geometry, {
+            style: { color: '#facc15', weight: 5 }
+          }).addTo(highlightGroup);
+          L.popup()
+            .setLatLng(e.latlng)
+            .setContent(`
+              <div class="pop-card">
+                <div class="pop-title">${f.yol_adi}</div>
+                <div class="pop-badge" style="background:${f.kapali_mi ? '#dc2626' : '#059669'};">${f.status}</div>
+                <div class="pop-row"><span>Yol Türü:</span><span>${f.yol_tipi}</span></div>
+                <div class="pop-row"><span>Segment Uzunluğu:</span><span>${f.uzunluk_m} m</span></div>
+              </div>
+            `)
+            .openOn(map);
+        }
+      } catch (err) { console.error(err); }
+    });
+
+    // Live PostGIS Search
+    let searchTimer = null;
+    document.getElementById('search-input').addEventListener('input', e => {
+      clearTimeout(searchTimer);
+      const q = e.target.value.trim();
+      const box = document.getElementById('search-results');
+      if (q.length < 2) { box.innerHTML = ''; return; }
+      searchTimer = setTimeout(async () => {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`).then(r => r.json());
+        box.innerHTML = '';
+        if (!res.results.length) {
+          box.innerHTML = '<div style="font-size:11px;color:#64748b;padding:4px;">Sonuç bulunamadı.</div>';
+          return;
+        }
+        res.results.forEach(item => {
+          const div = document.createElement('div');
+          div.className = 'search-item';
+          div.innerHTML = `<span><b>${item.title}</b> <small style="color:#94a3b8;">(${item.osm_id})</small></span><span style="color:#38bdf8;font-size:10.5px;">${item.subtitle}</span>`;
+          div.onclick = () => {
+            highlightGroup.clearLayers();
+            L.geoJSON(item.geometry, { style: { color: '#facc15', weight: 4, fillColor: '#facc15', fillOpacity: 0.45 } }).addTo(highlightGroup);
+            map.flyTo([item.lat, item.lon], 18, { duration: 0.7 });
+          };
+          box.appendChild(div);
+        });
+      }, 250);
+    });
+  </script>
+</body>
+</html>
